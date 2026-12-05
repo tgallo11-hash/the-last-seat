@@ -1,0 +1,203 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>The Last Seat | College Outreach Simulator</title>
+<meta name="description" content="An interactive portfolio case study on allocating college outreach funds under uncertain turnout.">
+<style>
+* { box-sizing: border-box }
+:root { color-scheme: light; --ink:#192b42; --muted:#4b5d73; --rule:#c5d2e3; --accent:#155c56; --wash:#e0f1ed }
+body { margin:0; color:var(--ink); background:#f1f6fc; font:16px/1.55 system-ui,sans-serif }
+main, header { width:min(1040px,calc(100% - 36px)); margin:auto }
+header { color:#245786; padding:20px 0 12px; border-bottom:1px solid var(--rule); font-size:.9rem }
+.hero { max-width:760px; padding:30px 0 24px }
+h1 { color:#163d6b; font:normal clamp(2.6rem,6vw,4rem)/1 Georgia,serif; margin:0 0 10px; letter-spacing:-.045em }
+h2,h3,p { margin-top:0 }
+h2 { font-size:1.2rem; margin-bottom:8px }
+h3 { font-size:1.05rem; margin-bottom:5px }
+.hero p { margin-bottom:10px }
+.sub,small { color:var(--muted) }
+.workspace { display:grid; grid-template-columns:260px minmax(0,1fr); gap:32px; align-items:start }
+.controls { padding:16px; background:var(--wash); border-top:3px solid var(--accent) }
+.result { border-top:1px solid var(--rule); padding-top:16px }
+.controls label { display:block; margin-top:15px; font-weight:600 }
+.check { display:flex!important; gap:8px; align-items:flex-start }
+.check input { margin-top:6px }
+input[type=range] { width:100%; accent-color:var(--accent) }
+output { float:right; color:var(--accent) }
+select,button { font:inherit; color:var(--ink); background:#fff; border:1px solid #68849b; border-radius:4px; padding:8px 10px }
+select { width:100%; margin-top:6px }
+button { cursor:pointer; min-height:42px }
+button:hover { background:var(--wash) }
+button:focus-visible,select:focus-visible,input:focus-visible,summary:focus-visible { outline:2px solid var(--accent); outline-offset:3px }
+button.primary { background:var(--accent); color:white; border-color:var(--accent) }
+.actions { margin-top:14px }
+.metrics { display:grid; grid-template-columns:repeat(3,1fr); gap:12px; margin:16px 0 }
+.metric { background:#e5effb; border-left:2px solid #5283b5; padding-left:10px }
+.metric strong { display:block; color:var(--accent); font-size:1.55rem }
+.metric span { font-size:.875rem; color:var(--muted) }
+.table-wrap { overflow:auto }
+table { width:100%; border-collapse:collapse; text-align:left; font-size:.92rem }
+td,th { padding:8px; border-bottom:1px solid var(--rule) }
+th { background:#dceafa; color:var(--ink) }
+.plan-heading { margin-top:20px }
+#tradeoff { margin:10px 0 0 }
+details { margin:28px 0 38px; padding-top:12px; border-top:1px solid var(--rule) }
+summary { cursor:pointer; font-weight:650 }
+details p { margin:12px 0 }
+small { display:block; margin-top:8px; font-size:.875rem }
+[hidden] { display:none!important }
+@media(max-width:720px) { .workspace { grid-template-columns:1fr; gap:20px } .metrics { gap:6px } }
+</style>
+</head>
+<body>
+<header>Trevor Galloway · Portfolio project</header>
+<main>
+<section class="hero">
+<h1>The Last Seat</h1>
+<h2>How would you spend $600 to get more students to a college-readiness event?</h2>
+<p class="sub">Inspired by NABA UNC Charlotte’s participation in Turn Up for College at Mallard Creek High School. The schools, attendance figures, and costs in this simulation are fictional.</p>
+<p>Start with the $600 budget and change the planning goal. In this example, the plan that holds up best in heavy rain brings in 92 students on the worst day, compared with 67 for the plan that maximizes expected attendance.</p>
+</section>
+<div class="workspace">
+<section class="card controls" aria-label="Planning controls">
+<h2>Budget and planning goal</h2>
+<label for="budget">Outreach budget <output id="budget-value" for="budget"></output></label><input id="budget" type="range" min="200" max="1200" step="25" value="600">
+<label for="objective">Planning goal</label><select id="objective"><option value="expected">Maximize expected turnout</option><option value="worst">Protect worst-case turnout</option></select>
+<label class="check"><input id="access" type="checkbox"> Fund transport support for at least two schools</label>
+<div class="actions"><button id="reset">Reset</button></div>
+</section>
+<section class="card result" aria-labelledby="result-title">
+<h2 id="result-title">Recommended spending</h2>
+<p id="summary" class="sub" role="status"></p>
+<div id="report">
+<div class="metrics"><div class="metric"><strong id="expected"></strong><span>Expected attendees added</span></div><div class="metric"><strong id="worst"></strong><span>Worst-case attendees added</span></div><div class="metric"><strong id="spent"></strong><span>Budget committed</span></div></div>
+<div class="table-wrap"><table aria-label="Turnout by scenario"><thead><tr><th scope="col">Turnout scenario</th><th scope="col">Baseline</th><th scope="col">Selected plan</th><th scope="col">Alternative plan</th></tr></thead><tbody id="scenario-rows"></tbody></table></div>
+<small id="comparison"></small>
+<p id="tradeoff"></p>
+<h3 class="plan-heading">Where the money goes</h3>
+<div class="table-wrap"><table aria-label="Where the money goes actions"><thead><tr><th scope="col">School</th><th scope="col">Action</th><th scope="col">Cost</th></tr></thead><tbody id="plan-rows"></tbody></table></div>
+<div class="actions"><button class="primary" id="export">Export decision CSV</button></div>
+</div>
+</section>
+</div>
+<details class="card"><summary>How the model works</summary>
+<p>This case uses fictional schools and estimated turnout. Both goals use the same budget and transport rule. The optimizer checks all 1,024 possible portfolios, including the empty plan. Each selected action adds the estimated turnout lift for its school. Costs are fixed, schools are distinct, and the event is assumed to have room for everyone.</p>
+<p>Expected turnout weights clear weather at 55%, rain at 30%, and an event conflict at 15%. The worst-case goal maximizes the lowest total across scenarios. Plans tied on the primary goal are ranked by the other goal, then by lower cost.</p>
+<div class="table-wrap"><table aria-label="All outreach actions and modeled attendance lift"><thead><tr><th scope="col">School</th><th scope="col">Action</th><th scope="col">Cost</th><th scope="col">Clear</th><th scope="col">Rain</th><th scope="col">Conflict</th></tr></thead><tbody id="candidate-rows"></tbody></table></div>
+</details>
+</main>
+<script>
+const scenarios = [
+  {name:"Clear weather", weight:55, baseline:76},
+  {name:"Heavy rain", weight:30, baseline:43},
+  {name:"Event conflict", weight:15, baseline:55}
+];
+const actions = [
+  ["Brookline","Shuttle vouchers",250,[11,25,13],true],
+  ["Cedar Ridge","Family SMS outreach",100,[18,3,8],false],
+  ["East Mill","Shuttle vouchers",225,[9,19,11],true],
+  ["Fairview","Student ambassadors",125,[20,4,13],false],
+  ["Granite Hills","Family call campaign",175,[19,10,16],false],
+  ["Juniper Creek","Bus passes",125,[6,13,8],true],
+  ["Lakewood","Counselor outreach",150,[18,6,19],false],
+  ["North Pines","Student ambassadors",75,[13,2,5],false],
+  ["Oak Crossing","Bus passes",175,[7,14,12],true],
+  ["West Hollow","Family SMS outreach",100,[15,3,7],false]
+];
+const portfolios = Array.from({length:2 ** actions.length}, (_, mask) => {
+  const selected = actions.filter((_, i) => mask & (1 << i));
+  const gains = scenarios.map((_, i) => selected.reduce((sum, action) => sum + action[3][i], 0));
+  const totals = scenarios.map((scenario, i) => scenario.baseline + gains[i]);
+  return {
+    selected, gains, totals, mask,
+    cost:selected.reduce((sum, action) => sum + action[2], 0),
+    transport:selected.filter(action => action[4]).length,
+    expected:totals.reduce((sum, total, i) => sum + total * scenarios[i].weight, 0),
+    worst:Math.min(...totals)
+  };
+});
+function recommend(budget, goal, minimumTransport) {
+  const secondary = goal === "expected" ? "worst" : "expected";
+  return portfolios.filter(plan => plan.cost <= budget && plan.transport >= minimumTransport)
+    .sort((a,b) => b[goal] - a[goal] || b[secondary] - a[secondary] || a.cost - b.cost || a.mask - b.mask)[0];
+}
+const baseline = portfolios[0];
+const get = id => document.getElementById(id);
+const budgetControl = get("budget");
+const goalControl = get("objective");
+const accessControl = get("access");
+const money = value => "$" + value.toLocaleString("en-US");
+function fillRows(id, rows) {
+  get(id).replaceChildren(...rows.map(cells => {
+    const row = document.createElement("tr");
+    for (const cell of cells) row.insertCell().textContent = cell;
+    return row;
+  }));
+}
+function update() {
+  const budget = Number(budgetControl.value);
+  const goal = goalControl.value;
+  const minimum = accessControl.checked ? 2 : 0;
+  const otherGoal = goal === "expected" ? "worst" : "expected";
+  const plan = recommend(budget, goal, minimum);
+  const other = recommend(budget, otherGoal, minimum);
+  get("budget-value").value = money(budget);
+  get("report").hidden = !plan;
+  if (!plan) {
+    get("summary").textContent = "No plan fits these constraints. The two least expensive transport options cost $300 combined.";
+    return;
+  }
+  get("summary").textContent = plan.selected.length + " schools funded · " + plan.transport + " with transport support · " + money(budget - plan.cost) + " unspent";
+  get("expected").textContent = "+" + ((plan.expected - baseline.expected) / 100).toFixed(1);
+  get("worst").textContent = "+" + (plan.worst - baseline.worst);
+  get("spent").textContent = money(plan.cost);
+  fillRows("scenario-rows", scenarios.map((scenario, i) => [scenario.name, scenario.baseline, plan.totals[i], other.totals[i]]));
+  get("comparison").textContent = "Alternative plan: " + (otherGoal === "worst" ? "protect worst-case turnout" : "maximize expected turnout") + ". " + (plan.mask === other.mask ? "Both goals choose the same allocation." : "The other goal funds " + other.selected.map(action => action[0]).join(", ") + ".");
+  const expectedPlan = goal === "expected" ? plan : other;
+  const worstPlan = goal === "worst" ? plan : other;
+  const worstGain = worstPlan.worst - expectedPlan.worst;
+  const expectedCost = ((expectedPlan.expected - worstPlan.expected) / 100).toFixed(1);
+  get("tradeoff").textContent = plan.mask === other.mask ? "" :
+    "At this budget, the worst-case plan adds " + worstGain +
+    " attendees in the lowest-turnout scenario and gives up " +
+    expectedCost + " expected attendees compared with the other plan.";
+  fillRows("plan-rows", plan.selected.map(action => [action[0], action[1], money(action[2])]));
+}
+function exportDecision() {
+  const budget = Number(budgetControl.value);
+  const goal = goalControl.value;
+  const minimum = accessControl.checked ? 2 : 0;
+  const plan = recommend(budget, goal, minimum);
+  if (!plan) return;
+  const rows = [
+    ["Simulated data"],["Budget",budget],["Planning goal",goal],["Minimum transport schools",minimum],
+    ["Spend",plan.cost],["Expected turnout",plan.expected / 100],["Worst-case turnout",plan.worst],[],
+    ["School","Action","Cost","Clear lift","Rain lift","Conflict lift"],
+    ...plan.selected.map(action => [action[0],action[1],action[2],...action[3]]),[],
+    ["Scenario","Probability (%)","Baseline attendance","Modeled attendance"],
+    ...scenarios.map((scenario,i) => [scenario.name,scenario.weight,scenario.baseline,plan.totals[i]])
+  ];
+  const csv = rows.map(row => row.map(value => '"' + String(value).replaceAll('"','""') + '"').join(",")).join("\r\n");
+  const url = URL.createObjectURL(new Blob([csv], {type:"text/csv;charset=utf-8"}));
+  const anchor = document.createElement("a");
+  anchor.href = url;
+  anchor.download = "last-seat-decision.csv";
+  anchor.click();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+budgetControl.addEventListener("input", update);
+goalControl.addEventListener("change", update);
+accessControl.addEventListener("change", update);
+get("export").addEventListener("click", exportDecision);
+get("reset").addEventListener("click", () => {
+  budgetControl.value = 600;
+  goalControl.value = "expected";
+  accessControl.checked = false;
+  update();
+});
+fillRows("candidate-rows", actions.map(action => [action[0],action[1],money(action[2]),...action[3]]));
+update();
+</script>
+</body>
+</html>
